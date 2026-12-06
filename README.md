@@ -64,7 +64,7 @@ Commands:
   spending-rules  Manage spending classification patterns stored in the data directory
   recurring       Detect recurring expenses from transaction patterns
   trends          Analyze spending trends over time (month-over-month by category)
-  configure       View and modify account classifications, display names, exclusions
+  configure       View and modify account classifications, display names, owners, and exclusions
   schema          Print JSON Schema for a given output type
   cleanup         Find and optionally remove orphaned data files
 
@@ -178,7 +178,7 @@ simplefin --format text summary -s ./data --detail
 
 ### Configure accounts
 
-View and modify account classifications, display names, and exclusions:
+View and modify account classifications, display names, owners, and exclusions:
 
 ```bash
 # List all accounts with their classifications
@@ -193,12 +193,18 @@ simplefin configure -s ./data --set "ACCOUNT-ID" --name "My Friendly Name"
 # Override classification
 simplefin configure -s ./data --set "ACCOUNT-ID" --category investments
 
+# Assign an owner label
+simplefin configure -s ./data --set "ACCOUNT-ID" --owner joint
+
 # Exclude/include from net worth
 simplefin configure -s ./data --set "ACCOUNT-ID" --exclude
 simplefin configure -s ./data --set "ACCOUNT-ID" --include
 ```
 
 Valid categories: `cash`, `investments`, `other_assets`, `credit_cards`, `loans`.
+
+Owner labels are stored by account ID in `account_owners` and survive collection.
+New accounts start without an owner.
 
 Configuration is stored in `config.json` in the data directory (not in the
 repo). It also supports `excluded_account_patterns`, `classification_rules`,

@@ -188,6 +188,10 @@ pub struct DataConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub classification_rules: Vec<ClassificationRule>,
 
+    /// User-assigned owners keyed by account ID. Missing entries are unassigned.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub account_owners: HashMap<String, String>,
+
     /// Friendly display names for accounts, keyed by account ID.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub display_names: HashMap<String, String>,
