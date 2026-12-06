@@ -154,7 +154,7 @@ enum Commands {
         end_date: Option<String>,
     },
 
-    /// View and modify account configuration (classifications, display names, exclusions)
+    /// View and modify account configuration (classifications, display names, owners, exclusions)
     #[command(alias = "cfg")]
     Configure {
         /// Storage directory path
@@ -172,6 +172,9 @@ enum Commands {
         /// Category override (cash, investments, other_assets, credit_cards, loans)
         #[arg(long)]
         category: Option<String>,
+        /// Owner label to assign, such as a person's name or joint
+        #[arg(long, requires = "set", conflicts_with = "list")]
+        owner: Option<String>,
         /// Exclude this account from net worth calculations
         #[arg(long)]
         exclude: bool,
@@ -420,14 +423,15 @@ async fn run(cx: &Cx, command: Commands) -> simplefin::Result<CommandOutput> {
             set,
             name,
             category,
+            owner,
             exclude,
             include,
         } => handle_configure(
             &storage,
-            list,
-            set.as_deref(),
+            set.as_deref().filter(|_| !list),
             name.as_deref(),
             category.as_deref(),
+            owner.as_deref(),
             exclude,
             include,
         ),
@@ -833,16 +837,16 @@ fn handle_spending(
 
 fn handle_configure(
     storage_path: &str,
-    list: bool,
     set_id: Option<&str>,
     display_name: Option<&str>,
     category: Option<&str>,
+    owner: Option<&str>,
     exclude: bool,
     include: bool,
 ) -> simplefin::Result<CommandOutput> {
     let storage = JsonStorage::open(storage_path)?;
 
-    if list || set_id.is_none() {
+    let Some(account_id) = set_id else {
         // List mode: show all accounts with configuration
         let accounts = storage.get_accounts(&simplefin::AccountFilter::default())?;
         let manual_accounts = storage.get_manual_accounts()?;
@@ -857,7 +861,7 @@ fn handle_configure(
                 let classification = simplefin::classify_for_display(account, &config);
                 let excluded = simplefin::account_is_excluded(account, &config);
                 let display_name = simplefin::display_name_for(account, &config);
-                serde_json::json!({
+                let mut entry = serde_json::json!({
                     "id": account.id,
                     "name": account.name,
                     "display_name": display_name,
@@ -869,7 +873,11 @@ fn handle_configure(
                     "overridden": classification.overridden,
                     "confident": classification.confident,
                     "excluded": excluded,
-                })
+                });
+                if let Some(owner) = config.account_owners.get(&account.id) {
+                    entry["owner"] = serde_json::json!(owner);
+                }
+                entry
             })
             .collect();
 
@@ -878,10 +886,9 @@ fn handle_configure(
             storage_path: Some(storage_path.to_string()),
             kind: CommandKind::Configure,
         });
-    }
+    };
 
     // Set mode: modify config for a specific account
-    let account_id = set_id.unwrap();
     let mut config = storage.get_config()?;
     let mut changes = Vec::new();
 
@@ -898,6 +905,16 @@ fn handle_configure(
             .classification_overrides
             .insert(account_id.to_string(), cat);
         changes.push(format!("classification set to {cat}"));
+    }
+
+    if let Some(owner) = owner.map(str::trim) {
+        if owner.is_empty() {
+            return Err(SimplefinError::InvalidArgument("owner cannot be blank".into()));
+        }
+        config
+            .account_owners
+            .insert(account_id.to_string(), owner.to_string());
+        changes.push(format!("owner set to \"{owner}\""));
     }
 
     if exclude {
@@ -917,7 +934,7 @@ fn handle_configure(
 
     if changes.is_empty() {
         return Err(SimplefinError::InvalidArgument(
-            "no changes specified. Use --name, --category, --exclude, or --include".into(),
+            "no changes specified. Use --name, --category, --owner, --exclude, or --include".into(),
         ));
     }
 

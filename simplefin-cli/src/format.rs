@@ -380,6 +380,9 @@ pub fn format_configure(data: &serde_json::Value) -> String {
                 flag_str
             ));
             out.push_str(&format!("    ID: {id}\n"));
+            if let Some(owner) = acct.get("owner").and_then(|value| value.as_str()) {
+                out.push_str(&format!("    Owner: {owner}\n"));
+            }
         }
     }
     out
